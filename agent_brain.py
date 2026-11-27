@@ -2,6 +2,7 @@
 import json
 import re
 import time
+from datetime import datetime, timezone
 from google import genai
 from google.genai import errors
 from dotenv import load_dotenv
@@ -16,21 +17,51 @@ def _extract_json(text: str) -> dict:
     match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
     if match:
         cleaned = match.group(0)
-    return json.loads(cleaned)
+    data = json.loads(cleaned)
+
+    action = str(data.get("action", "WAIT")).upper().strip()
+    if action not in ("BUY", "SELL", "WAIT"):
+        action = "WAIT"
+
+    sl_points = int(data.get("sl_points", 0) or 0)
+    tp_points = int(data.get("tp_points", 0) or 0)
+
+    if action in ("BUY", "SELL"):
+        if sl_points <= 0:
+            sl_points = 300
+        tp_points = sl_points * 3
+    else:
+        sl_points = 0
+        tp_points = 0
+
+    return {
+        "action": action,
+        "sl_points": sl_points,
+        "tp_points": tp_points,
+        "reason": str(data.get("reason", "")).strip()
+    }
 
 def analyze_market(market_data_str, symbol="XAUUSD.ecn"):
+    now_utc = datetime.now(timezone.utc)
+    utc_hour = now_utc.hour
+    in_active_session = (7 <= utc_hour <= 20)
+    session_label = f"{now_utc.strftime('%Y-%m-%d %H:%M')} UTC ({'ACTIVE_KILLZONE_LONDON_NY' if in_active_session else 'OFF_SESSION'})"
+
     prompt = f"""
-    Waxaad tahay khabiir ku takhasusay Smart Money Concepts (SMC), Liquidity (BSL/SSL), Market Structure Shift (MSS), iyo Inversion Fair Value Gaps (iFVG).
-    Falanqee xogtan suuqa ee {symbol}:
+    Waxaad tahay khabiir ku takhasusay Smart Money Concepts (SMC) iyo Order Flow ee suuqa {symbol}.
+    Waqti xaadirka ah: {session_label}
+
+    Xogta shumacyada suuqa:
     {market_data_str}
 
-    Go'aan ka gaar haddii ay jirto fursad BUY ah, SELL ah, ama WAIT (sugitaan).
-    Shuruudaha:
-    - Kaliya gal suuqa haddii uu jiro MSS iyo iFVG cad.
-    - Risk-to-Reward waa inuu ahaadaa 1:3.
+    Shuruudaha adag ee go'aan-qaadashada:
+    1. Session Filter: Kaliya qaado fursad BUY ama SELL ah marka xogta/waqtigu ku jiro session firfircoon (London / New York, qiyaastii 07:00 - 20:00 UTC); haddii kale dooro "WAIT".
+    2. Liquidity & MSS: Waa in la arko liquidity sweep (BSL ama SSL) oo ay xigto Market Structure Shift (MSS) cad.
+    3. Failed FVG -> iFVG: Waa inuu jiro Fair Value Gap (FVG) hore oo fashilmay / la jabiyay oo isu beddelay Inversion Fair Value Gap (iFVG), iyadoo qiimuhu dib u tijaabinayo (re-test / displacement) iFVG-gaas.
+    4. Risk-to-Reward: Haddii aad doorato "BUY" ama "SELL", tp_points waa inuu ahaadaa 3 jeer sl_points (1:3 R:R). Haddii shuruudaha 1-3 midkood maqan yahay, dooro "WAIT" oo sl_points=0, tp_points=0 ka dhig.
 
     Ku soo jawaab kaliya JSON qaabkan ah:
-    {{"action": "BUY" ama "SELL" ama "WAIT", "sl_points": 300, "tp_points": 900, "reason": "Sababta kooban"}}
+    {{"action": "BUY" ama "SELL" ama "WAIT", "sl_points": 300, "tp_points": 900, "reason": "Faahfaahin kooban oo MSS, iFVG, iyo session-ka ah"}}
     """
 
     for model_name in MODELS:
