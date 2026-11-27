@@ -2,7 +2,7 @@
 from mt5_connector import connect_mt5, get_market_data, execute_trade
 from agent_brain import analyze_market
 
-SYMBOL = "XAUUSD"
+SYMBOL = "XAUUSD.ecn"
 
 if __name__ == "__main__":
     if connect_mt5():

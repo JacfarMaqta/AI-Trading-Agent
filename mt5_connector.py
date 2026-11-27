@@ -1,4 +1,4 @@
-﻿import MetaTrader5 as mt5
+import MetaTrader5 as mt5
 import pandas as pd
 import os
 from dotenv import load_dotenv
@@ -20,7 +20,7 @@ def connect_mt5():
     print("Si guul leh ayaa loogu xirmay MT5!")
     return True
 
-def get_market_data(symbol="XAUUSD", timeframe=mt5.TIMEFRAME_M15, bars=100):
+def get_market_data(symbol="XAUUSD.ecn", timeframe=mt5.TIMEFRAME_M15, bars=100):
     rates = mt5.copy_rates_from_pos(symbol, timeframe, 0, bars)
     df = pd.DataFrame(rates)
     df['time'] = pd.to_datetime(df['time'], unit='s')
