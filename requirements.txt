@@ -1,0 +1,4 @@
+﻿MetaTrader5
+google-genai
+pandas
+python-dotenv
